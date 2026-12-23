@@ -12,6 +12,43 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
 
 設定腳本會建立 `.venv`、安裝 `requirements.txt`、下載 Google 的 `models/face_landmarker.task` 並核對 SHA-256。第一次設定需要網路，安裝後直接呼叫虛擬環境內的 Python。若有多套 Python，可加上 `-Python "C:\path\to\python.exe"` 選擇。
 
+## Docker 環境
+
+在 Windows 啟動 Docker Desktop 並使用 Linux 容器。從 repo 根目錄執行下列 PowerShell 指令。容器為 CPU 環境，使用 Linux x86-64 的 MediaPipe 套件。在建置時安裝套件、下載並校驗模型，再載入模型測試一次。執行時可關閉網路。
+
+```powershell
+docker build --platform linux/amd64 -t mois-kpt22:local .
+docker run --rm --platform linux/amd64 --network none mois-kpt22:local
+```
+
+第二行會顯示預標註工具的說明。把下列輸入目錄換成你的圖片所在位置。輸入掛載為唯讀，TXT 與疊圖會寫回主機的 `docker_output\review_rgb`。
+
+```powershell
+$images = (Resolve-Path 'C:\data\images').Path
+$output = New-Item -ItemType Directory -Force -Path .\docker_output
+$outputPath = $output.FullName
+
+docker run --rm --platform linux/amd64 --network none `
+  --mount "type=bind,source=$images,target=/input,readonly" `
+  --mount "type=bind,source=$outputPath,target=/output" `
+  mois-kpt22:local prelabel_kpt22.py /input /output/review_rgb --limit 20
+```
+
+要測試模擬 IR 色調，可用同一個環境先轉成灰階，再對轉換圖預標註。
+
+```powershell
+docker run --rm --platform linux/amd64 --network none `
+  --mount "type=bind,source=$images,target=/input,readonly" `
+  --mount "type=bind,source=$outputPath,target=/output" `
+  mois-kpt22:local prepare_ir_tone.py /input /output/ir_images
+
+docker run --rm --platform linux/amd64 --network none `
+  --mount "type=bind,source=$outputPath,target=/output" `
+  mois-kpt22:local prelabel_kpt22.py /output/ir_images /output/review_ir
+```
+
+重跑時請換新的輸出子目錄。Docker 的建置內容只包含程式碼及相依清單，影像在執行時由本機掛載。
+
 ## 批次產生標註與疊圖
 
 ```powershell

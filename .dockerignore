@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!.dockerignore
+!requirements.txt
+!prelabel_kpt22.py
+!prepare_ir_tone.py
