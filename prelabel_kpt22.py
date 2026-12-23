@@ -120,17 +120,18 @@ def eye_panel(image, points, group, width):
     panel = Image.new("RGB", (width, 164), "#18212b")
     draw = ImageDraw.Draw(panel)
     *outline, pupil = group
-    draw.text((8, 5), f"KPT{pupil} | magenta: iris   green: corner midpoint",
+    draw.text((8, 5), f"KPT{pupil} | magenta: iris   green: 4-point eye center",
               fill="white", font=load_font(13))
     valid = {i: pixel(points[i], image.size) for i in group if points[i] is not None}
     if not all(i in valid for i in outline):
         return panel
     a, b = valid[outline[2]], valid[outline[3]]
-    mid_x, mid_y = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    center_x = sum(valid[i][0] for i in outline) / len(outline)
+    center_y = sum(valid[i][1] for i in outline) / len(outline)
     eye_width = math.dist(a, b)
     span = max(eye_width, 8)
-    crop_box = (math.floor(mid_x - 0.92 * span), math.floor(mid_y - 0.58 * span),
-                math.ceil(mid_x + 0.92 * span), math.ceil(mid_y + 0.58 * span))
+    crop_box = (math.floor(center_x - 0.92 * span), math.floor(center_y - 0.58 * span),
+                math.ceil(center_x + 0.92 * span), math.ceil(center_y + 0.58 * span))
     crop = image.crop(crop_box)
     scale = min((width - 16) / crop.width, 116 / crop.height)
     size = max(1, round(crop.width * scale)), max(1, round(crop.height * scale))
@@ -141,14 +142,14 @@ def eye_panel(image, points, group, width):
         return (origin[0] + (x - crop_box[0]) * size[0] / crop.width,
                 origin[1] + (y - crop_box[1]) * size[1] / crop.height)
 
-    cx, cy = in_panel(mid_x, mid_y)
+    cx, cy = in_panel(center_x, center_y)
     draw.line((cx - 7, cy, cx + 7, cy), fill="#7dff78", width=2)
     draw.line((cx, cy - 7, cx, cy + 7), fill="#7dff78", width=2)
     draw_points(draw, {i: in_panel(*p) for i, p in valid.items()}, load_font(12), panel.size)
     if pupil in valid:
         px, py = valid[pupil]
         ux, uy = (b[0] - a[0]) / eye_width, (b[1] - a[1]) / eye_width
-        dx, dy = px - mid_x, py - mid_y
+        dx, dy = px - center_x, py - center_y
         along = (dx * ux + dy * uy) / eye_width
         across = (-dx * uy + dy * ux) / eye_width
         caption = f"Offset / eye width   X {along:+.3f}   Y {across:+.3f}"
