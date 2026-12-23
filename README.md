@@ -39,6 +39,7 @@ echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  models/f
 | 先轉成模擬 IR 灰階再預標註 | `python prelabel_kpt22.py --input /data/images --output /output/review_ir --ir` |
 | 查看灰階轉換選項 | `python prepare_ir_tone.py --help` |
 | 單獨轉成灰階 PNG，可調色調參數 | `python prepare_ir_tone.py /data/images /output/ir_images --gamma 0.9 --contrast 1.10` |
+| 將疊圖每四張排成 2×2 拼圖 | `python make_collages.py --input /output/review_ir/overlays --output /output/collages_2x2` |
 
 每次預標註都會輸出 JPG、YOLO Pose TXT 與帶索引的 PNG 疊圖。重跑時請使用新的輸出子目錄。
 
@@ -86,6 +87,24 @@ KPT11～14 依紅點參考圖排列為上左、上右、下左、下右。KPT15�
 現有韌體的六點 PnP 將 KPT11／12 配對到 3D 嘴角。如果用新版標註訓練後部署，需先核對 PnP 的 2D／3D 配對。MediaPipe 原生嘴角為 `61／291`。
 
 眼睛放大區的洋紅點是 **KPT4／KPT9**。綠色十字是同一隻眼睛的內外眼角與上下眼皮四點的算術平均，畫面左眼取 KPT0～3，畫面右眼取 KPT5～8。X／Y 顯示虹膜中心相對這個四點中心的局部偏移，單位是內外眼角之間的眼寬。可固定頭部、只移動眼球，再比較數值和疊圖。虹膜中心作為瞳孔預標註，訓練前應複核遮擋、閉眼、眼鏡反光與唇部定義。
+
+## 2×2 拼圖與實測效果
+
+先產出預標註疊圖，再執行拼圖腳本。預設依相對路徑排序，每四張產生一張 PNG，保留原始疊圖尺寸、KPT 編號、兩眼放大區和 X／Y 數字。末組不足四張時保留空格。
+
+```bash
+python prelabel_kpt22.py --input /data/images --output /output/review_ir --ir
+python make_collages.py --input /output/review_ir/overlays --output /output/collages_2x2
+```
+
+有分組資料時，可使用 `--manifest`。CSV 的必要欄位為 `image,subject,selection`，`image` 是相對路徑，腳本會將副檔名換成 `.png` 去找疊圖。每位受測者各提供 `min_screen_x`、`max_screen_x`、`min_screen_y`、`max_screen_y` 一張，拼圖依序放在左上、右上、左下、右下。
+
+```bash
+python make_collages.py --input /output/review_ir/overlays \
+  --output /output/collages_by_subject --manifest /data/sample_selection.csv
+```
+
+用 6 位受測者的 24 張 MPIIFaceGaze 照片在模擬 IR 模式重跑，24 張均輸出完整的 22 點，並產生 6 張 **2450×1856** 拼圖。與兩眼角中點相比，四點中心在 48 隻眼的原圖座標上偏移 **1.18～3.60 px**。綠色十字與 X／Y 參考位置跟著改變，24 份 YOLO TXT 與前版逐檔相同。這組數值描述兩種中心算法的差異。
 
 ## 模擬 IR 色調
 
