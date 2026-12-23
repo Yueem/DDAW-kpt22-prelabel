@@ -2,23 +2,44 @@
 
 在電腦上用 MediaPipe Face Landmarker 批次產生 ADDW/DDAW 的 22 點 YOLO Pose 標註與索引疊圖。另附灰階色調轉換工具，供 RGB 與模擬 IR 色調的同圖比較。
 
-## Linux 與 Docker 容器內配置
+## 在 Linux Docker 容器內安裝
 
-下列指令在 **Debian Linux x86-64** 上執行，也適用於已進入的 Debian 容器。先進入 repo 根目錄。安裝系統套件需要 root 權限。
+以下指令都在已進入的 **Debian Linux x86-64** 容器內執行，以 `python:3.12-slim-bookworm` 為例。首次安裝需要網路。
+
+### 1. 安裝 Git 與系統套件
+
+在容器內以 root 身分執行。
 
 ```bash
 apt-get update
-apt-get install -y --no-install-recommends fonts-dejavu-core libgl1 libglib2.0-0 libportaudio2
+apt-get install -y --no-install-recommends ca-certificates git fonts-dejavu-core libgl1 libglib2.0-0 libportaudio2
 ```
 
-使用 Python 3.12 和 venv，例如 `python:3.12-slim-bookworm` 容器。第一次設定需要網路，以安裝套件和下載模型權重。
+### 2. 從 GitHub 下載專案
+
+在容器內可寫入的目錄執行。
+
+```bash
+git clone https://github.com/Yueem/mois-kpt22-prelabel.git
+cd mois-kpt22-prelabel
+```
+
+這是私人儲存庫。若 Git 要求登入，輸入有存取權限的 GitHub 帳號，並在密碼提示處輸入可讀取此儲存庫的 Personal Access Token。[GitHub HTTPS 認證說明](https://docs.github.com/en/get-started/git-basics/about-remote-repositories#cloning-with-https-urls)
+
+### 3. 依 requirements.txt 安裝 Python 套件
+
+在專案目錄建立並啟用 Python 3.12 虛擬環境，再用專案內的 `requirements.txt` 安裝 MediaPipe、Pillow 與 NumPy。
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --only-binary=:all: -r requirements.txt
 python -m pip check
+```
 
+### 4. 下載 MediaPipe 模型
+
+```bash
 mkdir -p models
 python -c "from urllib.request import urlretrieve; urlretrieve('https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', 'models/face_landmarker.task')"
 echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  models/face_landmarker.task' | sha256sum -c -
