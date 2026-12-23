@@ -1,4 +1,4 @@
-"""Export the MOIS face schema as YOLO Pose labels and review overlays."""
+"""Export JPEG images, MOIS YOLO Pose labels, and review overlays."""
 
 import argparse
 import math
@@ -8,6 +8,8 @@ from pathlib import Path
 import mediapipe as mp
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+
+from prepare_ir_tone import DEFAULT_CONTRAST, DEFAULT_GAMMA, IMAGE_SUFFIXES, tone_table
 
 
 # Slot names and order follow aeC_Gaze.cpp. Left/right below mean image side
@@ -24,7 +26,6 @@ MOIS_TO_MESH = (
 )
 EYES = ((0, 1, 2, 3, 4), (5, 6, 7, 8, 9))
 PUPILS = (4, 9)
-IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 DEFAULT_MODEL = Path(__file__).resolve().parent / "models" / "face_landmarker.task"
 
 
@@ -186,13 +187,27 @@ def overlay(image, faces):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input", type=Path, help="image directory (recursive) or single image")
-    parser.add_argument("output", type=Path, help="new output directory")
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        usage="%(prog)s --input INPUT --output OUTPUT [--ir] [options]",
+    )
+    parser.add_argument("legacy_input", type=Path, nargs="?", help=argparse.SUPPRESS)
+    parser.add_argument("legacy_output", type=Path, nargs="?", help=argparse.SUPPRESS)
+    parser.add_argument("--input", type=Path, help="single image or directory (recursive)")
+    parser.add_argument("--output", type=Path, help="new or empty output directory")
+    parser.add_argument("--ir", action="store_true",
+                        help="apply simulated IR grayscale before JPEG export and detection")
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
     parser.add_argument("--max-faces", type=int, default=1)
     parser.add_argument("--limit", type=int, help="only process the first N paths")
     args = parser.parse_args()
+    if args.legacy_input is not None or args.legacy_output is not None:
+        if args.input is not None or args.output is not None:
+            parser.error("use --input and --output together or use the legacy positional pair")
+        args.input, args.output = args.legacy_input, args.legacy_output
+    if args.input is None or args.output is None:
+        parser.error("--input and --output are required")
+
     source, target = args.input.resolve(), args.output.resolve()
     if not source.exists() or not args.model.is_file():
         parser.error("input and Face Landmarker .task file must exist")
@@ -209,9 +224,9 @@ def main():
     paths = paths[:args.limit]
     if not paths:
         parser.error("no supported images found")
-    relative_labels = [p.relative_to(root).with_suffix(".txt") for p in paths]
-    if len({p.as_posix().casefold() for p in relative_labels}) != len(paths):
-        parser.error("input images sharing a relative filename stem would overwrite labels")
+    relative_images = [p.relative_to(root).with_suffix(".jpg") for p in paths]
+    if len({p.as_posix().casefold() for p in relative_images}) != len(paths):
+        parser.error("input images sharing a relative filename stem would overwrite outputs")
 
     vision = mp.tasks.vision
     options = vision.FaceLandmarkerOptions(
@@ -219,9 +234,10 @@ def main():
         running_mode=vision.RunningMode.IMAGE,
         num_faces=args.max_faces,
     )
-    misses = errors = labelled = 0
+    ir_table = tone_table(DEFAULT_GAMMA, DEFAULT_CONTRAST) if args.ir else None
+    misses = errors = labelled = exported = 0
     with vision.FaceLandmarker.create_from_options(options) as detector:
-        for path, label_rel in zip(paths, relative_labels):
+        for path, image_rel in zip(paths, relative_images):
             try:
                 with Image.open(path) as original:
                     # Use stored pixel orientation so coordinates match the training image.
@@ -230,6 +246,16 @@ def main():
                 errors += 1
                 print(f"Cannot read {path}: {exc}", file=sys.stderr)
                 continue
+
+            if ir_table is not None:
+                image = image.convert("L").point(ir_table)
+            exported_image = target / "images" / image_rel
+            exported_image.parent.mkdir(parents=True, exist_ok=True)
+            image.save(exported_image, quality=95, subsampling=0)
+            # Detect on the same JPEG pixels that will be used with the labels.
+            with Image.open(exported_image) as jpeg:
+                image = jpeg.convert("RGB")
+
             frame = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.asarray(image))
             result = detector.detect(frame)
             faces = []
@@ -237,18 +263,20 @@ def main():
                 box = face_box(mesh)
                 if box is not None and len(mesh) >= 478:
                     faces.append((box, select_points(mesh, image.size)))
-            preview = target / "overlays" / label_rel.with_suffix(".png")
+            preview = target / "overlays" / image_rel.with_suffix(".png")
             preview.parent.mkdir(parents=True, exist_ok=True)
             overlay(image, faces).save(preview)
-            if not faces:
-                misses += 1
-                print(f"No face: {path}", file=sys.stderr)
-                continue
-            label = target / "labels" / label_rel
+            label = target / "labels" / image_rel.with_suffix(".txt")
             label.parent.mkdir(parents=True, exist_ok=True)
             label.write_text("".join(pose_row(*face) + "\n" for face in faces), encoding="utf-8")
-            labelled += 1
-    print(f"Images: {len(paths)} | labels: {labelled} | no face: {misses} | unreadable: {errors}")
+            exported += 1
+            if faces:
+                labelled += 1
+            else:
+                misses += 1
+                print(f"No face: {path}", file=sys.stderr)
+    print(f"Images: {len(paths)} | exported: {exported} | with face: {labelled} "
+          f"| no face: {misses} | unreadable: {errors}")
     return 0 if labelled and not errors else 1
 
 

@@ -41,31 +41,32 @@ echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  models/f
 | 功能 | 容器內指令 |
 |---|---|
 | 查看預標註選項 | `python prelabel_kpt22.py --help` |
-| 處理單張圖片 | `python prelabel_kpt22.py /data/images/example.jpg /output/one_face` |
-| 遞迴處理整個資料夾 | `python prelabel_kpt22.py /data/images /output/review_rgb` |
-| 先處理按路徑排序的前 20 張 | `python prelabel_kpt22.py /data/images /output/preview --limit 20` |
-| 每張圖最多處理兩張人臉 | `python prelabel_kpt22.py /data/images /output/multi_face --max-faces 2` |
-| 指定另一個相容的權重檔 | `python prelabel_kpt22.py /data/images /output/custom --model /data/face_landmarker.task` |
+| 處理單張圖片 | `python prelabel_kpt22.py --input /data/images/example.jpg --output /output/one_face` |
+| 遞迴處理整個資料夾 | `python prelabel_kpt22.py --input /data/images --output /output/review_rgb` |
+| 先處理按路徑排序的前 20 張 | `python prelabel_kpt22.py --input /data/images --output /output/preview --limit 20` |
+| 每張圖最多處理兩張人臉 | `python prelabel_kpt22.py --input /data/images --output /output/multi_face --max-faces 2` |
+| 指定另一個相容的權重檔 | `python prelabel_kpt22.py --input /data/images --output /output/custom --model /data/face_landmarker.task` |
+| 先轉成模擬 IR 灰階再預標註 | `python prelabel_kpt22.py --input /data/images --output /output/review_ir --ir` |
 | 查看灰階轉換選項 | `python prepare_ir_tone.py --help` |
-| 批次轉成模擬 IR 色調 | `python prepare_ir_tone.py /data/images /output/ir_images --gamma 0.9 --contrast 1.10` |
-| 在轉換後的灰階圖上預標註 | `python prelabel_kpt22.py /output/ir_images /output/review_ir` |
+| 單獨轉成灰階 PNG，可調色調參數 | `python prepare_ir_tone.py /data/images /output/ir_images --gamma 0.9 --contrast 1.10` |
 
-每次預標註都會同時輸出 YOLO Pose TXT 與帶索引的 PNG 疊圖。重跑時請使用新的輸出子目錄。
+每次預標註都會輸出 JPG、YOLO Pose TXT 與帶索引的 PNG 疊圖。重跑時請使用新的輸出子目錄。
 
 ## 批次產生標註與疊圖
 
 ```powershell
-.\.venv\Scripts\python.exe .\prelabel_kpt22.py "C:\data\images" .\review_rgb --limit 20
+.\.venv\Scripts\python.exe .\prelabel_kpt22.py --input "C:\data\images" --output .\review_rgb --limit 20
 ```
 
 輸入可為單張影像或資料夾。資料夾會遞迴處理，支援 JPG、PNG、BMP、WebP 和 TIFF。預設每張最多處理一張臉。移除 `--limit` 可跑整批，可用 `--max-faces 2` 調整每張臉數，或用 `--model` 指定另一個相容的 Face Landmarker 模型。輸出請指定輸入樹以外的新資料夾或空目錄。
 
 | 輸出 | 內容 |
 |---|---|
-| `labels/` | 每張圖同名 YOLO Pose TXT，每張臉一行 |
+| `images/` | 偵測所用的 JPG，保留輸入尺寸與相對子目錄 |
+| `labels/` | 與 JPG 同名、同相對路徑的 YOLO Pose TXT，每張臉一行 |
 | `overlays/` | 帶索引、臉框、雙眼局部放大圖的 PNG |
 
-每行共 **71 欄**，依序為 `0 cx cy w h` 加上 22 組 `x y v`。位置與框尺寸依整張輸入影像正規化。人臉框取自面部網格範圍。缺失點留在原槽並填 `0 0 0`。沒偵測到臉的影像會留下提示疊圖，供人工複核。先將需要 EXIF 轉正的影像轉為訓練時使用的方向，再批次匯出。
+每行共 **71 欄**，依序為 `0 cx cy w h` 加上 22 組 `x y v`。位置與框尺寸依整張影像正規化。人臉框取自面部網格範圍。缺失點留在原槽並填 `0 0 0`。沒偵測到臉時，會保留 JPG、空白 TXT 和提示疊圖。請先複核這些影像再納入訓練。先將需要 EXIF 轉正的影像轉為訓練時使用的方向，再批次匯出。
 
 若合併既有資料集，只需把本工具產生的 class 0 人臉列納入標註，保留現有閉眼、抽菸等類別列。YOLO Pose YAML 的 `kpt_shape` 維持 `[22, 3]`。
 
@@ -95,11 +96,10 @@ KPT13～16 採用靠近兩邊嘴角的外唇點。KPT18～21 是固定的臉側�
 ## 模擬 IR 色調
 
 ```powershell
-.\.venv\Scripts\python.exe .\prepare_ir_tone.py "C:\data\images" .\ir_images --gamma 0.9 --contrast 1.10
-.\.venv\Scripts\python.exe .\prelabel_kpt22.py .\ir_images .\review_ir
+.\.venv\Scripts\python.exe .\prelabel_kpt22.py --input "C:\data\images" --output .\review_ir --ir
 ```
 
-轉換保留像素尺寸、方向與子目錄，以灰階 PNG 儲存。小於 1 的 gamma 提亮中間調，contrast 調整中灰附近的對比。此流程適合比較灰階外觀的影響。紅外光下鏡片反光、亮暗瞳孔及感測器噪聲需以原生 IR 影格驗證。
+`--ir` 用 gamma 0.9、contrast 1.10 轉換灰階，儲存灰階 JPG，再用該張 JPG 執行偵測。轉換保留像素尺寸、方向與子目錄。若要獨立產出 PNG 或調整 gamma、contrast，可執行上表的 `prepare_ir_tone.py` 指令。紅外光下的鏡片反光、亮暗瞳孔及感測器噪聲需以原生 IR 影格驗證。
 
 ## 資料來源
 

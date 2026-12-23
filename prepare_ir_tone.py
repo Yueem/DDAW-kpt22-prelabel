@@ -8,6 +8,8 @@ from PIL import Image
 
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+DEFAULT_GAMMA = 0.9
+DEFAULT_CONTRAST = 1.10
 
 
 def tone_table(gamma, contrast):
@@ -23,8 +25,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="source image directory (recursive)")
     parser.add_argument("output", type=Path, help="new or empty output directory")
-    parser.add_argument("--gamma", type=float, default=0.9, help="less than 1 lifts midtones")
-    parser.add_argument("--contrast", type=float, default=1.10, help="gain around midgray")
+    parser.add_argument("--gamma", type=float, default=DEFAULT_GAMMA, help="less than 1 lifts midtones")
+    parser.add_argument("--contrast", type=float, default=DEFAULT_CONTRAST, help="gain around midgray")
     args = parser.parse_args()
     source, target = args.input.resolve(), args.output.resolve()
     if not source.is_dir():
