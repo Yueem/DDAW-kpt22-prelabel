@@ -19,7 +19,7 @@ from prepare_ir_tone import DEFAULT_CONTRAST, DEFAULT_GAMMA, IMAGE_SUFFIXES, ton
 MOIS_TO_MESH = (
     159, 145, 33, 133, 468,       # 0–4: image-left eye
     386, 374, 362, 263, 473,      # 5–9: image-right eye
-    1, 37, 267,                   # 10–12: nose, image-left/right upper outer lip
+    4, 37, 267,                   # 10–12: nose, image-left/right upper outer lip
     84, 314, 146, 375,            # 13–16: central lower pair, lateral lower pair
     152,                         # 17: chin
     127, 132, 356, 361,           # 18–21: image-left upper/lower, image-right upper/lower
