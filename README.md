@@ -1,4 +1,4 @@
-# MOIS 22 點預標註
+# 22 點預標註
 
 在電腦上用 MediaPipe Face Landmarker 批次產生 MOIS 的 22 點 YOLO Pose 標註與索引疊圖。另附灰階色調轉換工具，供 RGB 與模擬 IR 色調的同圖比較。
 
