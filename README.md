@@ -12,42 +12,45 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
 
 設定腳本會建立 `.venv`、安裝 `requirements.txt`、下載 Google 的 `models/face_landmarker.task` 並核對 SHA-256。第一次設定需要網路，安裝後直接呼叫虛擬環境內的 Python。若有多套 Python，可加上 `-Python "C:\path\to\python.exe"` 選擇。
 
-## Docker 環境
+## Docker 容器內配置
 
-在 Windows 啟動 Docker Desktop 並使用 Linux 容器。從 repo 根目錄執行下列 PowerShell 指令。容器為 CPU 環境，使用 Linux x86-64 的 MediaPipe 套件。在建置時安裝套件、下載並校驗模型，再載入模型測試一次。執行時可關閉網路。
+下列指令在已進入的 **Debian Linux x86-64 容器**內執行。範例使用 Python 3.12，與專案的 Dockerfile 相同。先進入容器中的 repo 目錄。第一組安裝系統套件的指令需要 root 權限。
 
-```powershell
-docker build --platform linux/amd64 -t mois-kpt22:local .
-docker run --rm --platform linux/amd64 --network none mois-kpt22:local
+```bash
+apt-get update
+apt-get install -y --no-install-recommends fonts-dejavu-core libgl1 libglib2.0-0 libportaudio2
 ```
 
-第二行會顯示預標註工具的說明。把下列輸入目錄換成你的圖片所在位置。輸入掛載為唯讀，TXT 與疊圖會寫回主機的 `docker_output\review_rgb`。
+在 repo 目錄設定 Python 環境，下載權重並驗證。以下指令假設容器已有 Python 及 venv，例如 `python:3.12-slim-bookworm`。
 
-```powershell
-$images = (Resolve-Path 'C:\data\images').Path
-$output = New-Item -ItemType Directory -Force -Path .\docker_output
-$outputPath = $output.FullName
+```bash
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install --only-binary=:all: -r requirements.txt
+python -m pip check
 
-docker run --rm --platform linux/amd64 --network none `
-  --mount "type=bind,source=$images,target=/input,readonly" `
-  --mount "type=bind,source=$outputPath,target=/output" `
-  mois-kpt22:local prelabel_kpt22.py /input /output/review_rgb --limit 20
+mkdir -p models
+python -c "from urllib.request import urlretrieve; urlretrieve('https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', 'models/face_landmarker.task')"
+echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  models/face_landmarker.task' | sha256sum -c -
 ```
 
-要測試模擬 IR 色調，可用同一個環境先轉成灰階，再對轉換圖預標註。
+## Python 功能指令
 
-```powershell
-docker run --rm --platform linux/amd64 --network none `
-  --mount "type=bind,source=$images,target=/input,readonly" `
-  --mount "type=bind,source=$outputPath,target=/output" `
-  mois-kpt22:local prepare_ir_tone.py /input /output/ir_images
+以下以 Linux 容器內的路徑為例。`/data/images` 是輸入，`/output` 是可寫入的輸出位置。Windows 可將指令開頭的 `python` 換成 `.\.venv\Scripts\python.exe`，並使用 Windows 路徑。
 
-docker run --rm --platform linux/amd64 --network none `
-  --mount "type=bind,source=$outputPath,target=/output" `
-  mois-kpt22:local prelabel_kpt22.py /output/ir_images /output/review_ir
-```
+| 功能 | 容器內指令 |
+|---|---|
+| 查看預標註選項 | `python prelabel_kpt22.py --help` |
+| 處理單張圖片 | `python prelabel_kpt22.py /data/images/example.jpg /output/one_face` |
+| 遞迴處理整個資料夾 | `python prelabel_kpt22.py /data/images /output/review_rgb` |
+| 先處理按路徑排序的前 20 張 | `python prelabel_kpt22.py /data/images /output/preview --limit 20` |
+| 每張圖最多處理兩張人臉 | `python prelabel_kpt22.py /data/images /output/multi_face --max-faces 2` |
+| 指定另一個相容的權重檔 | `python prelabel_kpt22.py /data/images /output/custom --model /data/face_landmarker.task` |
+| 查看灰階轉換選項 | `python prepare_ir_tone.py --help` |
+| 批次轉成模擬 IR 色調 | `python prepare_ir_tone.py /data/images /output/ir_images --gamma 0.9 --contrast 1.10` |
+| 在轉換後的灰階圖上預標註 | `python prelabel_kpt22.py /output/ir_images /output/review_ir` |
 
-重跑時請換新的輸出子目錄。Docker 的建置內容只包含程式碼及相依清單，影像在執行時由本機掛載。
+每次預標註都會同時輸出 YOLO Pose TXT 與帶索引的 PNG 疊圖。重跑時請使用新的輸出子目錄。
 
 ## 批次產生標註與疊圖
 
@@ -75,9 +78,17 @@ docker run --rm --platform linux/amd64 --network none `
 | 0–4 | 畫面左側上眼皮、下眼皮、外角、內角、虹膜中心 | 159、145、33、133、468 |
 | 5–9 | 畫面右側上眼皮、下眼皮、內角、外角、虹膜中心 | 386、374、362、263、473 |
 | 10–12 | 鼻尖、畫面左嘴角、畫面右嘴角 | 1、61、291 |
-| 13–16 | 畫面左／右上唇、畫面左／右下唇 | 82、312、87、317 |
+| 13 | 畫面左嘴角旁上唇 | 185 |
+| 14 | 畫面右嘴角旁上唇 | 409 |
+| 15 | 畫面左嘴角旁下唇 | 146 |
+| 16 | 畫面右嘴角旁下唇 | 375 |
 | 17 | 下巴 | 152 |
-| 18–21 | 四個耳點 | 保留缺失值，可人工補標 |
+| 18 | 畫面左側上耳附近的臉側輪廓 | 127 |
+| 19 | 畫面左側下耳附近的臉側輪廓 | 132 |
+| 20 | 畫面右側上耳附近的臉側輪廓 | 356 |
+| 21 | 畫面右側下耳附近的臉側輪廓 | 361 |
+
+KPT13～16 採用靠近兩邊嘴角的外唇點。KPT18～21 是固定的臉側輪廓近似點，對照原本耳點的順序。若下游使用這四點做 PnP，對應的 3D 點也應採用相同的臉側位置。
 
 眼睛放大區的洋紅點是 **KPT4／KPT9**，綠色十字是眼角中點。X／Y 顯示瞳孔相對眼角中點的局部偏移，單位是眼寬。可固定頭部、只移動眼球，再比較數值和疊圖。虹膜中心作為瞳孔預標註，訓練前應複核遮擋、閉眼、眼鏡反光與唇部定義。
 

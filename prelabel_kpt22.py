@@ -12,14 +12,15 @@ from PIL import Image, ImageDraw, ImageFont
 
 # Slot names and order follow aeC_Gaze.cpp. Left/right below mean image side
 # on a frontal, non-mirrored image. Hold this mapping fixed over head turns.
-# Lip points are initial inner-contour correspondences for human review.
+# Lip points flank the corners on the outer contour. Ear slots use the
+# adjacent face outline, with the same image-side order as the sample labels.
 MOIS_TO_MESH = (
     159, 145, 33, 133, 468,       # 0–4: image-left eye
     386, 374, 362, 263, 473,      # 5–9: image-right eye
     1, 61, 291,                   # 10–12: nose, image-left/right mouth
-    82, 312, 87, 317,             # 13–16: image-left/right upper, left/right lower lip
+    185, 409, 146, 375,           # 13–16: image-left/right upper, left/right lower mouth
     152,                         # 17: chin
-    None, None, None, None,      # 18–21: ears, require manual annotation
+    127, 132, 356, 361,           # 18–21: image-left upper/lower, image-right upper/lower
 )
 EYES = ((0, 1, 2, 3, 4), (5, 6, 7, 8, 9))
 PUPILS = (4, 9)
@@ -39,10 +40,7 @@ def pixel(point, size):
 
 
 def select_points(mesh, size):
-    points = [
-        None if index is None else image_point(mesh[index])
-        for index in MOIS_TO_MESH
-    ]
+    points = [image_point(mesh[index]) for index in MOIS_TO_MESH]
     for upper, lower, corner_a, corner_b, pupil in EYES:
         indices = upper, lower, corner_a, corner_b
         if any(points[i] is None for i in indices):
@@ -182,7 +180,7 @@ def overlay(image, faces):
         panel_y = preview.height + 24 + i * 164
         for j, eye in enumerate(EYES):
             output.paste(eye_panel(image, points, eye, width // 2), (j * (width // 2), panel_y))
-    caption = "KPT 18-21: manual annotation" if faces else "No face detected | review this image"
+    caption = "KPT 18-21: face outline near ears" if faces else "No face detected | review this image"
     draw.text((8, preview.height + 4), caption, font=font, fill="white")
     return output
 
