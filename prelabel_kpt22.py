@@ -14,13 +14,13 @@ from prepare_ir_tone import DEFAULT_CONTRAST, DEFAULT_GAMMA, IMAGE_SUFFIXES, ton
 
 # Slot names and order follow aeC_Gaze.cpp. Left/right below mean image side
 # on a frontal, non-mirrored image. Hold this mapping fixed over head turns.
-# Lip points flank the corners on the outer contour. Ear slots use the
-# adjacent face outline, with the same image-side order as the sample labels.
+# KPT11–14 follow the central outer lip reference marks. KPT15–16 sit
+# beside the mouth corners. Ear slots use the adjacent face outline.
 MOIS_TO_MESH = (
     159, 145, 33, 133, 468,       # 0–4: image-left eye
     386, 374, 362, 263, 473,      # 5–9: image-right eye
-    1, 61, 291,                   # 10–12: nose, image-left/right mouth
-    185, 409, 146, 375,           # 13–16: image-left/right upper, left/right lower mouth
+    1, 37, 267,                   # 10–12: nose, image-left/right upper outer lip
+    84, 314, 146, 375,            # 13–16: central lower pair, lateral lower pair
     152,                         # 17: chin
     127, 132, 356, 361,           # 18–21: image-left upper/lower, image-right upper/lower
 )
