@@ -1,6 +1,6 @@
 # 22 點預標註
 
-在電腦上用 MediaPipe Face Landmarker 批次產生 MOIS 的 22 點 YOLO Pose 標註與索引疊圖。另附灰階色調轉換工具，供 RGB 與模擬 IR 色調的同圖比較。
+在電腦上用 MediaPipe Face Landmarker 批次產生 ADDW/DDAW 的 22 點 YOLO Pose 標註與索引疊圖。另附灰階色調轉換工具，供 RGB 與模擬 IR 色調的同圖比較。
 
 ## Linux 與 Docker 容器內配置
 
@@ -65,7 +65,7 @@ python prelabel_kpt22.py --input /data/images --output /output/review_rgb --limi
 
 下表以正面時的**畫面座標左右**為準。人物轉頭後仍使用同一索引。
 
-| MOIS KPT | 意義 | MediaPipe 索引 |
+| ADDW/DDAW KPT | 意義 | MediaPipe 索引 |
 |---|---|---|
 | 0–4 | 畫面左側上眼皮、下眼皮、外角、內角、虹膜中心 | 159、145、33、133、468 |
 | 5–9 | 畫面右側上眼皮、下眼皮、內角、外角、虹膜中心 | 386、374、362、263、473 |

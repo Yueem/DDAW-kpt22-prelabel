@@ -1,4 +1,4 @@
-"""Export JPEG images, MOIS YOLO Pose labels, and review overlays."""
+"""Export JPEG images, ADDW/DDAW YOLO Pose labels, and review overlays."""
 
 import argparse
 import math
@@ -16,7 +16,7 @@ from prepare_ir_tone import DEFAULT_CONTRAST, DEFAULT_GAMMA, IMAGE_SUFFIXES, ton
 # on a frontal, non-mirrored image. Hold this mapping fixed over head turns.
 # KPT11–14 follow the central outer lip reference marks. KPT15–16 sit
 # beside the mouth corners. Ear slots use the adjacent face outline.
-MOIS_TO_MESH = (
+ADDW_DDAW_TO_MESH = (
     159, 145, 33, 133, 468,       # 0–4: image-left eye
     386, 374, 362, 263, 473,      # 5–9: image-right eye
     4, 37, 267,                   # 10–12: nose, image-left/right upper outer lip
@@ -41,7 +41,7 @@ def pixel(point, size):
 
 
 def select_points(mesh, size):
-    points = [image_point(mesh[index]) for index in MOIS_TO_MESH]
+    points = [image_point(mesh[index]) for index in ADDW_DDAW_TO_MESH]
     for upper, lower, corner_a, corner_b, pupil in EYES:
         indices = upper, lower, corner_a, corner_b
         if any(points[i] is None for i in indices):
