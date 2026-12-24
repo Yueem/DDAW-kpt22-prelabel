@@ -116,22 +116,40 @@ def draw_points(draw, positions, font, bounds):
         draw.text(pos, label, fill=color, font=font, stroke_width=2, stroke_fill="black")
 
 
+def eye_center(a, b, top, bottom):
+    # Solve a + t * (b - a) = top + u * (bottom - top) in image pixels.
+    hx, hy = b[0] - a[0], b[1] - a[1]
+    vx, vy = bottom[0] - top[0], bottom[1] - top[1]
+    det = hx * vy - hy * vx
+    if abs(det) <= 1e-6 * math.hypot(hx, hy) * math.hypot(vx, vy):
+        return None
+
+    dx, dy = top[0] - a[0], top[1] - a[1]
+    t = (dx * vy - dy * vx) / det
+    u = (dx * hy - dy * hx) / det
+    if not (0 <= t <= 1 and 0 <= u <= 1):
+        return None
+    return a[0] + t * hx, a[1] + t * hy
+
+
 def eye_panel(image, points, group, width):
     panel = Image.new("RGB", (width, 164), "#18212b")
     draw = ImageDraw.Draw(panel)
-    *outline, pupil = group
-    draw.text((8, 5), f"KPT{pupil} | magenta: iris   green: 4-point eye center",
+    upper, lower, corner_a, corner_b, pupil = group
+    draw.text((8, 5), f"KPT{pupil} | magenta: iris   green: eye-line intersection",
               fill="white", font=load_font(13))
     valid = {i: pixel(points[i], image.size) for i in group if points[i] is not None}
-    if not all(i in valid for i in outline):
+    if not all(i in valid for i in (upper, lower, corner_a, corner_b)):
+        draw.text((8, 145), "Eye center unavailable: missing landmarks",
+                  fill="white", font=load_font(12))
         return panel
-    a, b = valid[outline[2]], valid[outline[3]]
-    center_x = sum(valid[i][0] for i in outline) / len(outline)
-    center_y = sum(valid[i][1] for i in outline) / len(outline)
+    a, b = valid[corner_a], valid[corner_b]
+    center = eye_center(a, b, valid[upper], valid[lower])
+    crop_x, crop_y = center if center is not None else ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
     eye_width = math.dist(a, b)
     span = max(eye_width, 8)
-    crop_box = (math.floor(center_x - 0.92 * span), math.floor(center_y - 0.58 * span),
-                math.ceil(center_x + 0.92 * span), math.ceil(center_y + 0.58 * span))
+    crop_box = (math.floor(crop_x - 0.92 * span), math.floor(crop_y - 0.58 * span),
+                math.ceil(crop_x + 0.92 * span), math.ceil(crop_y + 0.58 * span))
     crop = image.crop(crop_box)
     scale = min((width - 16) / crop.width, 116 / crop.height)
     size = max(1, round(crop.width * scale)), max(1, round(crop.height * scale))
@@ -142,14 +160,17 @@ def eye_panel(image, points, group, width):
         return (origin[0] + (x - crop_box[0]) * size[0] / crop.width,
                 origin[1] + (y - crop_box[1]) * size[1] / crop.height)
 
-    cx, cy = in_panel(center_x, center_y)
-    draw.line((cx - 7, cy, cx + 7, cy), fill="#7dff78", width=2)
-    draw.line((cx, cy - 7, cx, cy + 7), fill="#7dff78", width=2)
+    if center is not None:
+        cx, cy = in_panel(*center)
+        draw.line((cx - 7, cy, cx + 7, cy), fill="#7dff78", width=2)
+        draw.line((cx, cy - 7, cx, cy + 7), fill="#7dff78", width=2)
     draw_points(draw, {i: in_panel(*p) for i, p in valid.items()}, load_font(12), panel.size)
-    if pupil in valid:
+    if center is None:
+        caption = "Eye center unavailable: no segment intersection"
+    elif pupil in valid:
         px, py = valid[pupil]
         ux, uy = (b[0] - a[0]) / eye_width, (b[1] - a[1]) / eye_width
-        dx, dy = px - center_x, py - center_y
+        dx, dy = px - center[0], py - center[1]
         along = (dx * ux + dy * uy) / eye_width
         across = (-dx * uy + dy * ux) / eye_width
         caption = f"Offset / eye width   X {along:+.3f}   Y {across:+.3f}"
